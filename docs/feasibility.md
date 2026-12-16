@@ -1,6 +1,6 @@
 # Counter-Strike 2 on stock Vercel Sandbox
 
-Investigation dates: December 15–16, 2026. The server runs on stock Sandbox. A player on another machine still needs to test the relay join.
+Investigation dates: December 15–16, 2026. The server runs on stock Sandbox. The Windows client could not join. See the [handoff](handoff.md) for the error, the active session at the time, and the next test.
 
 ## Recommended approach
 
