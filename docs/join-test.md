@@ -10,7 +10,7 @@ Ask the host for the join password and the `connect` command. You need Steam and
 2. In Settings → Game, set “Enable Developer Console” to “Yes”.
 3. Press the backtick key to open the console.
 4. Enter `password "YOUR_JOIN_PASSWORD"` with the join password from the host.
-5. Paste the host's `connect` command, including the brackets and `:0`. Do not use the Sandbox URL.
+5. Paste the host's `connect` command with the full numeric Steam ID, brackets, and `:0`. Do not use the Sandbox URL.
 
 Enter the password even if Steam shows no lock icon. [CS2 issue #3993](https://github.com/ValveSoftware/csgo-osx-linux/issues/3993) describes servers that require a password but do not advertise it.
 
@@ -53,7 +53,7 @@ offset = 3 if extra[0] & 0x80 else 1
 steam_id, = struct.unpack_from('<Q', extra, offset)
 if (steam_id >> 52) & 15 != 3:
     raise SystemExit('Not a registered game server. Check the Steam login token.')
-print(f'connect "[G:{steam_id >> 56}:{steam_id & 0xffffffff}]:0"')
+print(f'connect "[{steam_id}]:0"')
 PY
 ```
 
@@ -62,5 +62,7 @@ Read the join password (`sv_password`) in private. Share only the password and t
 ```bash
 vercel sandbox read "${scope[@]}" cs2-relay-test /mnt/cs2/server/game/csgo/cfg/relay_test.cfg
 ```
+
+The full 64-bit Steam ID includes the server instance. The short `[G:…]` form omits it. In the [Windows test](handoff.md#what-the-evidence-means), CS2 chose instance `1` for a server on instance `0`.
 
 A local reply does not prove a remote join works. After the test, [stop the Sandbox](quick-start.md#3-manage-the-test-window).

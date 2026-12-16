@@ -1,10 +1,10 @@
 # Counter-Strike 2 on stock Vercel Sandbox
 
-Investigation dates: December 15–16, 2026. The server runs on stock Sandbox. The Windows client could not join. See the [handoff](handoff.md) for the error, the active session at the time, and the next test.
+Investigation dates: December 15–16, 2026. A Windows client joined Dust II on stock Vercel Sandbox through Steam Datagram Relay. See the [handoff](handoff.md) for the working command, relay route, and remaining tests.
 
 ## Recommended approach
 
-Run the Linux Counter-Strike 2 (CS2) dedicated server in a stock Vercel Sandbox on `amd64` (64-bit x86). Use Steam Datagram Relay (SDR), Valve's network for relaying game traffic, so players can join by Steam ID in the unmodified CS2 client. This design needs no public Sandbox port, separate relay VM, or player VPN. It is the leading hypothesis, not a verified deployment.
+Run the Linux Counter-Strike 2 (CS2) dedicated server in a stock Vercel Sandbox on `amd64` (64-bit x86). Use Steam Datagram Relay (SDR), Valve's network for relaying game traffic. Players join with the [full numeric Steam ID](join-test.md#get-the-join-command) in the unmodified CS2 client. This design needs no public Sandbox port, separate relay VM, or player VPN.
 
 Vercel's [Daytona migration guide](https://vercel.com/kb/guide/migrate-from-daytona-to-vercel-sandbox) explicitly lists no Sandbox equivalent for raw TCP or UDP port forwarding. [Sandbox port URLs](https://vercel.com/docs/sandbox/examples/expose-a-port) serve HTTP and WebSocket traffic. Publishing the default CS2 gameplay port (`27015/udp`) as a Sandbox route would not let players join by IP and port. [Vercel Daemons](https://vercel.com/docs/daemons/migrate) accept no inbound traffic either and are out of scope. [Steam Support](https://help.steampowered.com/en/faqs/view/2EA8-4D75-DA21-31EB) distinguishes the UDP gameplay port from the TCP port for remote administration (RCON).
 
@@ -32,7 +32,7 @@ We ran the dedicated server with 2 vCPUs, 4 GB of memory, and no published ports
 | Live game | All 10 UDP queries inside the Sandbox returned Dust II, app `730`, and the registered Steam ID. The [join command lookup](join-test.md#get-the-join-command) matched the startup log. These queries did not travel through the relay. |
 | Password | The server loaded the private configuration, but all 10 replies reported a password flag of `0`. [CS2 issue #3993](https://github.com/ValveSoftware/csgo-osx-linux/issues/3993) describes this discrepancy. The flag cannot tell us whether the server enforces the password. |
 
-## Why the relay is plausible
+## How the relay works
 
 [Valve's documentation](https://partner.steamgames.com/doc/features/multiplayer/steamdatagramrelay) describes a peer-to-peer relay path that uses a Steam identity, distinct from Valve's hosted dedicated-server mode that expects public UDP ingress. [5Stack's CS2 guide](https://docs.5stack.gg/servers/steam-relay) documents the peer-to-peer settings for the shipped server. In `game/csgo/gameinfo_branchspecific.gi`, the game-specific configuration file, preserve the existing contents and set:
 
@@ -47,7 +47,7 @@ Use the [Quick Start](quick-start.md) for authenticated startup. [Sandbox sessio
 
 - [x] Install CS2, authenticate, and load Dust II with Steam relay access.
 - [x] Resume the Sandbox and compare the game files and server identity.
-- [ ] [Join from Windows](join-test.md) through Steam with no VPN or published Sandbox port.
+- [x] [Join from Windows](join-test.md) through Steam with no VPN or published Sandbox port.
 - [ ] Confirm that the server requires the join password. The local status reply is inconclusive.
 - [ ] Play a few rounds and record the route, latency, packet loss, and any disconnects.
 

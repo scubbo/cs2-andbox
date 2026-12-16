@@ -1,6 +1,6 @@
-# CS2 relay handoff: Windows could not join
+# CS2 relay handoff: Windows joined through Steam Datagram Relay
 
-The Windows client reported `Unable to establish a connection with the gameserver`. No remote join succeeded. The server log showed no clear player connection or rejection. The next step is to compare the Windows console output with the server log for the same attempt.
+The Windows client joined Dust II with the full numeric Steam ID. The server logged `P2P SDR` and `SIGNONSTATE_FULL` at about 06:33 UTC on December 16, 2026. The remaining tests cover password enforcement and performance during play.
 
 Keep the dedicated server on stock Vercel Sandbox. Run the Steam and Counter-Strike 2 (CS2) clients only on the Windows PC. The test uses Steam Datagram Relay (SDR), the Valve network that carries game traffic. Players use a Steam ID, not a public Sandbox port, a separate relay, or a VPN.
 
@@ -22,7 +22,7 @@ At 06:22 UTC on December 16, 2026 (10:22 p.m. PST on December 15), the server an
 | Sandbox | `cs2-relay-test` in Northern Virginia (`iad1`), 2 vCPUs, 4,096 MB of memory, no published ports |
 | Persistent Drive | `cs2-steam`, 100 GiB, mounted read-write at `/mnt/cs2`. The game directory is `/mnt/cs2/server/game`. |
 | Running session | `sbx_czoQhwYjwCM1ckT39RJhvMspHZln`. Expected expiry: about 08:16 UTC on December 16 (12:16 a.m. PST). |
-| Game | Dust II (`de_dust2`), version `1.42.0.1`, registered Steam ID `[G:1:17124400]` |
+| Game | Dust II (`de_dust2`), version `1.42.0.1`, registered Steam ID `85568392937163824` |
 
 If the running session ID matches the table, follow the server log in a private terminal. Press Ctrl+C to leave the log stream. The server keeps running without either admin computer.
 
@@ -40,18 +40,18 @@ The Drive keeps the game files and the player password across sessions. Do not r
 
 Do not use `/mnt/cs2/launch-relay-test.sh`. It starts an anonymous server, which reported `Connections will be restricted to LAN only.`
 
-## Capture the failed join
+## Capture a join attempt
 
 1. Use the other computer's working SSH connection to the Windows PC. Make sure that you can access the Windows client files.
-2. Save the CS2 console output around the failed attempt if it is still available. No client log reached the first Mac. `%TEMP%\cs2-join.txt` was a suggested export path, not an automatic log.
-3. If you need another attempt, start the server log stream first. Record the time in UTC. Follow the [Windows join steps](join-test.md#join-and-report-the-result) with the current address and the separate join password.
+2. Start the server log stream. Record the time in UTC. Follow the [Windows join steps](join-test.md#join-and-report-the-result) with the current address and the separate join password.
+3. Save the CS2 console output to `%TEMP%\cs2-join.txt` after each attempt. CS2 does not update this file automatically.
 4. Compare the client and server events at that time. Keep the first network error, reason code, and any relay route or timeout messages. Remove credentials, player IDs, and personal addresses before sharing excerpts. Keep raw logs out of Git.
 
-At handoff, the Windows developer console commands were:
+The successful Windows test used these developer console commands:
 
 ```text
 password "YOUR_JOIN_PASSWORD"
-connect "[G:1:17124400]:0"
+connect "[85568392937163824]:0"
 ```
 
 Use the player password (`sv_password`), never the server login token. The [host instructions](join-test.md#get-the-join-command) read the password from the private file `csgo/cfg/relay_test.cfg` in the game directory.
@@ -59,7 +59,9 @@ Use the player password (`sv_password`), never the server login token. The [host
 ## What the evidence means
 
 - Steam accepted the server login. The log showed `AuthStatus` as `OK`, `avail=OK config=OK anyrelay=OK` for SDR, and `ss_active` for the map. Ten local UDP queries succeeded. None tested the route from Windows.
-- At 05:55 UTC, the server was running when we investigated the failure. The only line about a connecting player appeared during bot startup. It does not prove that the Windows request arrived. The exact client attempt time is unknown.
+- With `[G:1:17124400]:0`, the client targeted `85568397232131120` (instance `1`). The server authenticated as `85568392937163824` (instance `0`). The client reported `5003: Timed out attempting to connect`. The server logged no matching request.
+- With the full numeric ID, the server accepted the connection on virtual port `0`. Steam selected `iad#167` as primary (estimated 70 ms) and `ord#379` as backup (71 ms). The empty `P2P_TURN_ServerList` warning also appeared during the successful join.
+- The server reported receive queue overflows during sign-on. The route estimates do not measure sustained gameplay latency or packet loss.
 - The server loaded the password file, but local replies reported no password requirement. [Test results and relay configuration](feasibility.md#server-test-on-december-16-utc) explain why password enforcement remains unknown.
 - If the server records no matching attempt, inspect the client relay and Steam ID messages first. If the server rejects the attempt, use its exact reason before changing the configuration. After a successful join, test password enforcement and record the route, ping, packet loss, and disconnects.
 
