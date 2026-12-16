@@ -63,6 +63,6 @@ Read the join password (`sv_password`) in private. Share only the password and t
 vercel sandbox read "${scope[@]}" cs2-relay-test /mnt/cs2/server/game/csgo/cfg/relay_test.cfg
 ```
 
-The full 64-bit Steam ID includes the server instance. The short `[G:…]` form omits it. In the [Windows test](handoff.md#what-the-evidence-means), CS2 chose instance `1` for a server on instance `0`.
+The full 64-bit Steam ID includes the server instance. The short `[G:…]` form omits it. During testing, CS2 defaulted the short form to instance `1` while the server registered on instance `0`, which caused connections to time out.
 
 A local reply does not prove a remote join works. After the test, [stop the Sandbox](quick-start.md#3-manage-the-test-window).

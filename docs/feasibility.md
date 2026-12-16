@@ -1,6 +1,6 @@
 # Counter-Strike 2 on stock Vercel Sandbox
 
-Investigation dates: December 15–16, 2026. A Windows client joined Dust II on stock Vercel Sandbox through Steam Datagram Relay. See the [handoff](handoff.md) for the working command, relay route, and remaining tests.
+Investigation dates: December 15–16, 2026. A Windows client joined Dust II on stock Vercel Sandbox through Steam Datagram Relay. Follow the [Quick Start](../QUICK_START.md) to deploy and join with the scripts in this repository.
 
 ## Recommended approach
 
