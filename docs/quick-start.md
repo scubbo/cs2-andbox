@@ -37,17 +37,47 @@ The detached install returns a command ID. Pass it to `vercel sandbox commands l
 
 ## 2. Configure and start CS2
 
-Follow [5Stack's relay settings](https://docs.5stack.gg/servers/steam-relay) in `/mnt/cs2/server/game/csgo/gameinfo_branchspecific.gi`. Preserve Valve's existing entries. Create `/mnt/cs2/server/game/csgo/cfg/relay_test.cfg` inside the Sandbox with file mode `600`, `sv_lan 0`, and a randomly generated `sv_password` for the join test. Do not put the Steam login token in that file. Before restarting an existing server, make sure its process is stopped and no process still owns UDP port `27015` in the Sandbox.
+In the Sandbox, apply [5Stack's relay settings](https://docs.5stack.gg/servers/steam-relay) to `/mnt/cs2/server/game/csgo/gameinfo_branchspecific.gi`. Keep Valve's other entries.
 
-From a Bash or Zsh shell, set `token_file` to the path of the private file containing the Steam token on a single line. This sends the token through standard input and filters startup output inside the Sandbox:
+In the Bash or Zsh session from step 1, set `token_file` to your private, single-line Steam token file. If CS2 is running, this block restarts it and disconnects players.
 
 ```bash
 token_file=/path/to/private-token-file
 launcher=$(vercel sandbox exec "${scope[@]}" --detach --stdin cs2-relay-test -- bash -c '
   set -euo pipefail
+  # Read the Steam login token from standard input, not from the join configuration.
   IFS= read -r -t 120 game_token
   [[ "$game_token" =~ ^[[:xdigit:]]{32}$ ]]
   cd /mnt/cs2/server/game
+
+  # The game can outlive its launcher. Stop only this copy of CS2.
+  for pid in $(pgrep -x cs2); do
+    [[ /proc/$pid/exe -ef bin/linuxsteamrt64/cs2 ]] || continue
+    kill -TERM "$pid"
+    timeout 15s tail --pid="$pid" -f /dev/null || {
+      echo "CS2 did not stop within 15 seconds." >&2
+      exit 1
+    }
+  done
+
+  # Leave other services alone if one still holds the game port.
+  sockets=$(ss -H -aun "sport = :27015")
+  if [[ -n "$sockets" ]]; then
+    echo "UDP port 27015 is busy. CS2 did not start." >&2
+    exit 1
+  fi
+
+  # Generate a private join password once. Keep it across restarts.
+  cfg=csgo/cfg/relay_test.cfg
+  if [[ -s "$cfg" ]]; then
+    chmod 600 "$cfg"
+  else
+    join_password=$(openssl rand -hex 12)
+    install -m 600 /dev/null "$cfg"
+    printf "sv_lan 0\nsv_password \"%s\"\n" "$join_password" > "$cfg"
+  fi
+
+  # Filter credentials out of the startup logs.
   stdbuf -oL -eL ./cs2.sh -dedicated -console +sv_setsteamaccount "$game_token" \
     +game_type 0 +game_mode 1 +map de_dust2 +exec relay_test.cfg </dev/null 2>&1 |
     sed -uE "/token|sv_setsteamaccount|sv_password|[[:xdigit:]]{32}/Id"
@@ -57,4 +87,4 @@ LC_ALL=C awk 'NR == 1 { sub(/\r$/, ""); print }' "$token_file" |
 vercel sandbox commands logs "${scope[@]}" cs2-relay-test "$launcher"
 ```
 
-Check for an active map, successful Steam authentication, and `avail=OK` in the relay status. Then use the server Steam ID in the [player join instructions](join-test.md). Only a real join from another machine verifies remote play. Stop the Sandbox when done; the Drive preserves the game files for the next session.
+Wait for the map to load, Steam to authenticate the server, and the relay to report `avail=OK`. Use the server's Steam ID (`ServerSteamID`) to [test a join from another machine](join-test.md). Stop the Sandbox after the test. The Drive keeps the game files.
