@@ -1,6 +1,6 @@
 # Counter-Strike 2 on stock Vercel Sandbox
 
-Investigation date: December 15, 2026. This is a feasibility record, not a deployment or an end-to-end test.
+Investigation dates: December 15–16, 2026. This is a feasibility record, not a deployment or an end-to-end test.
 
 ## Recommended approach
 
@@ -10,12 +10,13 @@ Vercel's [Daytona migration guide](https://vercel.com/kb/guide/migrate-from-dayt
 
 ## What we verified
 
-Both tests used disposable, non-persistent stock Sandboxes in `iad1` (Northern Virginia), with the default outbound policy and no published ports.
+The probes used disposable, non-persistent stock Sandboxes in `iad1` (Northern Virginia), with the default outbound policy and no published ports.
 
 | Check | Result | What it establishes |
 | --- | --- | --- |
 | Outbound UDP | A Python UDP socket sent a STUN binding request to [Cloudflare's public STUN endpoint](https://developers.cloudflare.com/realtime/turn/) at `stun.cloudflare.com:3478`. A matching 32-byte success reply came back in 2.1 ms. Exit code: 0. | A Sandbox can initiate UDP traffic and receive replies on this path. The measurement is not player latency or evidence that Valve's endpoints are reachable. |
 | Steam connectivity | Installed the 32-bit libraries `lib32gcc-s1` and `lib32stdc++6`, bootstrapped [Valve's SteamCMD installer](https://developer.valvesoftware.com/wiki/SteamCMD), and ran `./steamcmd.sh +login anonymous +quit`. It printed `Connecting anonymously to Steam Public...OK`. Exit code: 0. | SteamCMD runs and can log into Steam anonymously. CS2 game-server registration and relay authentication remain untested. |
+| Valve relay configuration | An HTTPS request to [Valve's relay configuration endpoint for app 730](https://api.steampowered.com/ISteamApps/GetSDRConfig/v1/?appid=730) returned revision `1797368902`, with 220 relays globally and four in Sterling, Virginia. Exit code: 0. | Stock Sandbox can fetch the live CS2 relay configuration, and Valve advertises relays near `iad1`. This does not test UDP to those relays or identify the route a match would use. |
 | CPU and disk | The UDP probe reported `x86_64`, the `sse4_2` and `popcnt` CPU features, and 60.5 GiB free on the stock filesystem. | The test host has the expected architecture and CPU features, but the built-in disk is too small for a standard CS2 install. |
 
 The [December 2026 Steam depot listing](https://steamdb.info/app/730/depots/) puts the Linux install at roughly 66 GiB, before update headroom. Plan to mount a 100 GiB [Vercel Drive](https://vercel.com/docs/sandbox/concepts/drives) in the same region as the Sandbox. [Drive limits](https://vercel.com/docs/drives/pricing) allow this on paid Pro and Enterprise, not Hobby or a Pro trial. No Drive was created and the game was not downloaded during this investigation.
