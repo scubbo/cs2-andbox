@@ -1,6 +1,6 @@
 # Join the CS2 relay test from another machine
 
-This test uses stock Vercel Sandbox in Northern Virginia. The `cs2-relay-test` Sandbox uses the `cs2-steam` Drive for game files and has no published ports. Only the player machine needs Steam and CS2. No VPN is needed for this test. The server starts with an anonymous Steam game-server account; whether that account accepts a remote relay join is part of the test.
+This test uses stock Vercel Sandbox in Northern Virginia. The `cs2-relay-test` Sandbox uses the `cs2-steam` Drive for game files and has no published ports. Only the player machine needs Steam and CS2. No VPN is needed for this test. The remote join test uses an authenticated Steam game-server account. See the [Quick Start](quick-start.md) for the token requirement and setup.
 
 ## Before joining
 
@@ -10,10 +10,10 @@ The test is on the `vercel-sandbox-default-project` Vercel project in the `jacks
 vercel sandbox list --scope jacks-projects-886b90d6 --project vercel-sandbox-default-project --name-prefix cs2-relay-test
 ```
 
-The detached launcher waits for SteamCMD to finish installing the game, then applies the relay settings and starts CS2. The first install is about 71 GB on disk. Wait until the server logs print `ServerSteamID` and show the `de_dust2` map is active. If they print an error instead, don't try to join yet. The log command follows the live output; press Ctrl+C to leave the log stream without stopping the server.
+Wait until the server logs print `ServerSteamID`, show the `de_dust2` map is active, and report successful Steam authentication and relay status. The command below follows the current test session's output; press Ctrl+C to leave the log stream without stopping the server. After a restart, use the command ID returned by the latest launch.
 
 ```sh
-vercel sandbox commands logs --scope jacks-projects-886b90d6 --project vercel-sandbox-default-project cs2-relay-test cmd_83e6b2a397334b569b2e9b0c8b37
+vercel sandbox commands logs --scope jacks-projects-886b90d6 --project vercel-sandbox-default-project cs2-relay-test cmd_aaf2d0731d464c21bd1a819ca825
 ```
 
 To check the installer separately, use `vercel sandbox commands logs --scope jacks-projects-886b90d6 --project vercel-sandbox-default-project cs2-relay-test cmd_c32fb8ec949b42b594c6db69aeae`. It should finish with `Success! App '730' fully installed.`

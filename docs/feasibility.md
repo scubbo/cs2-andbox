@@ -33,7 +33,7 @@ A [Steam community report](https://steamcommunity.com/discussions/forum/14/43331
 ## First end-to-end test
 
 1. Create a 100 GiB Drive and mount it read-write in a stock `amd64` Sandbox in the same region. Start with 2 vCPUs and 4 GB RAM for a small test, not as a capacity claim.
-2. Install Valve's CS2 app (`730`) with SteamCMD on the mounted Drive. Enable the relay settings and start the dedicated server with a private join password. Have an app `730` Game Server Login Token ready for Steam registration; keep it out of source control and logs.
+2. Install Valve's CS2 app (`730`) with SteamCMD on the mounted Drive. Enable the relay settings and start the dedicated server with a private join password. Use an app `730` Game Server Login Token for remote joins; keep it out of source control and logs. The anonymous launch loaded Dust II and reached Valve's relays, but the server reported that connections were restricted to LAN. See the [Quick Start](quick-start.md) for authenticated startup.
 3. Check that the server logs into Steam, initializes the relay, and reports its Steam ID. From a separate network, join from an unmodified CS2 client with no VPN and no published Sandbox port. Play a few rounds and record the route, latency, packet loss, and any disconnects. A Steam login alone is not a pass.
 4. Restart the Sandbox session and confirm the install persists on the Drive. Check whether the Steam ID and join command change. [Sandbox session limits](https://vercel.com/docs/sandbox/pricing) are 45 minutes on Hobby and 24 hours on Pro or Enterprise; persisted files do not preserve a live match across a stop and resume.
 
