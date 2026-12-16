@@ -1,6 +1,6 @@
 # Counter-Strike 2 on stock Vercel Sandbox
 
-Investigation dates: December 15–16, 2026. This is a feasibility record, not a deployment or an end-to-end test.
+Investigation dates: December 15–16, 2026. The server runs on stock Sandbox. A player on another machine still needs to test the relay join.
 
 ## Recommended approach
 
@@ -10,16 +10,27 @@ Vercel's [Daytona migration guide](https://vercel.com/kb/guide/migrate-from-dayt
 
 ## What we verified
 
-The probes used disposable, non-persistent stock Sandboxes in `iad1` (Northern Virginia), with the default outbound policy and no published ports.
+The first probes used disposable Sandboxes in `iad1` (Northern Virginia) with the default outbound policy and no published ports.
 
 | Check | Result | What it establishes |
 | --- | --- | --- |
 | Outbound UDP | A Python UDP socket sent a STUN binding request to [Cloudflare's public STUN endpoint](https://developers.cloudflare.com/realtime/turn/) at `stun.cloudflare.com:3478`. A matching 32-byte success reply came back in 2.1 ms. Exit code: 0. | A Sandbox can initiate UDP traffic and receive replies on this path. The measurement is not player latency or evidence that Valve's endpoints are reachable. |
-| Steam connectivity | Installed the 32-bit libraries `lib32gcc-s1` and `lib32stdc++6`, bootstrapped [Valve's SteamCMD installer](https://developer.valvesoftware.com/wiki/SteamCMD), and ran `./steamcmd.sh +login anonymous +quit`. It printed `Connecting anonymously to Steam Public...OK`. Exit code: 0. | SteamCMD runs and can log into Steam anonymously. CS2 game-server registration and relay authentication remain untested. |
+| Steam connectivity | Installed the 32-bit libraries `lib32gcc-s1` and `lib32stdc++6`, bootstrapped [Valve's SteamCMD installer](https://developer.valvesoftware.com/wiki/SteamCMD), and ran `./steamcmd.sh +login anonymous +quit`. It printed `Connecting anonymously to Steam Public...OK`. Exit code: 0. | SteamCMD can log into Steam anonymously to download files. The game server needs a separate login. |
 | Valve relay configuration | An HTTPS request to [Valve's relay configuration endpoint for app 730](https://api.steampowered.com/ISteamApps/GetSDRConfig/v1/?appid=730) returned revision `1797368902`, with 220 relays globally and four in Sterling, Virginia. Exit code: 0. | Stock Sandbox can fetch the live CS2 relay configuration, and Valve advertises relays near `iad1`. This does not test UDP to those relays or identify the route a match would use. |
 | CPU and disk | The UDP probe reported `x86_64`, the `sse4_2` and `popcnt` CPU features, and 60.5 GiB free on the stock filesystem. | The test host has the expected architecture and CPU features, but the built-in disk is too small for a standard CS2 install. |
 
-The [December 2026 Steam depot listing](https://steamdb.info/app/730/depots/) puts the Linux install at roughly 66 GiB, before update headroom. Plan to mount a 100 GiB [Vercel Drive](https://vercel.com/docs/sandbox/concepts/drives) in the same region as the Sandbox. [Drive limits](https://vercel.com/docs/drives/pricing) allow this on paid Pro and Enterprise, not Hobby or a Pro trial. The initial probes did not install the game. The follow-up uses a dedicated 100 GiB Drive and starts the server after SteamCMD finishes. See [the join test](join-test.md) for the live test instructions.
+## Server test on December 16 (UTC)
+
+We ran the dedicated server with 2 vCPUs, 4 GB of memory, and no published ports. Its 100 GiB [Vercel Drive](https://vercel.com/docs/sandbox/concepts/drives) was in the same region as the Sandbox. [Drive limits](https://vercel.com/docs/drives/pricing) allow this size on paid Pro and Enterprise, not Hobby or a Pro trial.
+
+| Test | Result |
+| --- | --- |
+| Install | SteamCMD installed [CS2 build `27215354`](https://steamdb.info/app/730/depots/) and exited `0`. The Drive reported 67 GiB used and 27 GiB available. |
+| Steam login | The anonymous server loaded Dust II but warned that connections were restricted to LAN. With a game server login token, Steam assigned a persistent server ID. Authentication and relay status both reported `OK`. |
+| Session timeout | After the four-hour session expired, the same Sandbox resumed with the game, relay settings, and private join file intact. Relaunching with the same token restored the same Steam ID without another download. |
+| Version | [Valve's version check](https://partner.steamgames.com/doc/webapi/ISteamApps#UpToDateCheck) reported server version `2000952` (patch `1.42.0.1`) up to date. |
+| Live game | All 10 UDP queries inside the Sandbox returned Dust II, app `730`, and the registered Steam ID. The [join command lookup](join-test.md#get-the-join-command) matched the startup log. These queries did not travel through the relay. |
+| Password | The server loaded the private configuration, but all 10 replies reported a password flag of `0`. [CS2 issue #3993](https://github.com/ValveSoftware/csgo-osx-linux/issues/3993) describes this discrepancy. The flag cannot tell us whether the server enforces the password. |
 
 ## Why the relay is plausible
 
@@ -32,9 +43,12 @@ A [Steam community report](https://steamcommunity.com/discussions/forum/14/43331
 
 ## First end-to-end test
 
-1. Create a 100 GiB Drive and mount it read-write in a stock `amd64` Sandbox in the same region. Start with 2 vCPUs and 4 GB RAM for a small test, not as a capacity claim.
-2. Install Valve's CS2 app (`730`) with SteamCMD on the mounted Drive. Enable the relay settings and start the dedicated server with a private join password. Use an app `730` Game Server Login Token for remote joins; keep it out of source control and logs. The anonymous launch loaded Dust II and reached Valve's relays, but the server reported that connections were restricted to LAN. See the [Quick Start](quick-start.md) for authenticated startup.
-3. Check that the server logs into Steam, initializes the relay, and reports its Steam ID. From a separate network, join from an unmodified CS2 client with no VPN and no published Sandbox port. Play a few rounds and record the route, latency, packet loss, and any disconnects. A Steam login alone is not a pass.
-4. Restart the Sandbox session and confirm the install persists on the Drive. Check whether the Steam ID and join command change. [Sandbox session limits](https://vercel.com/docs/sandbox/pricing) are 45 minutes on Hobby and 24 hours on Pro or Enterprise; persisted files do not preserve a live match across a stop and resume.
+Use the [Quick Start](quick-start.md) for authenticated startup. [Sandbox session limits](https://vercel.com/docs/sandbox/pricing) are 45 minutes on Hobby and 24 hours on Pro or Enterprise. A live match does not survive a stop and resume.
+
+- [x] Install CS2, authenticate, and load Dust II with Steam relay access.
+- [x] Resume the Sandbox and compare the game files and server identity.
+- [ ] [Join from Windows](join-test.md) through Steam with no VPN or published Sandbox port.
+- [ ] Confirm that the server requires the join password. The local status reply is inconclusive.
+- [ ] Play a few rounds and record the route, latency, packet loss, and any disconnects.
 
 If Steam relay joins fail, capture the server and client logs before changing the setup. If a normal `IP:port` join becomes a requirement, candidates are a [managed public UDP tunnel](https://playit.gg/docs) or a public host running a [reverse UDP tunnel over WebSocket](https://wstunnel.erebe.dev/docs.html). Both add an external relay; the WebSocket option can stall delivery while TCP retransmits lost data. Neither fallback was tested. A private VPN would require players to join that network, so it is not the preferred path.

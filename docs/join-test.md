@@ -1,35 +1,66 @@
-# Join the CS2 relay test from another machine
-
-This test uses stock Vercel Sandbox in Northern Virginia. The `cs2-relay-test` Sandbox uses the `cs2-steam` Drive for game files and has no published ports. Only the player machine needs Steam and CS2. No VPN is needed for this test. The remote join test uses an authenticated Steam game-server account. See the [Quick Start](quick-start.md) for the token requirement and setup.
+# Join the CS2 relay test from Windows
 
 ## Before joining
 
-The test is on the `vercel-sandbox-default-project` Vercel project in the `jacks-projects-886b90d6` scope. Use the Vercel CLI with an account that can access that project to check whether the session is still running:
-
-```sh
-vercel sandbox list --scope jacks-projects-886b90d6 --project vercel-sandbox-default-project --name-prefix cs2-relay-test
-```
-
-Wait until the server logs print `ServerSteamID`, show the `de_dust2` map is active, and report successful Steam authentication and relay status. The command below follows the current test session's output; press Ctrl+C to leave the log stream without stopping the server. After a restart, use the command ID returned by the latest launch.
-
-```sh
-vercel sandbox commands logs --scope jacks-projects-886b90d6 --project vercel-sandbox-default-project cs2-relay-test cmd_aaf2d0731d464c21bd1a819ca825
-```
-
-To check the installer separately, use `vercel sandbox commands logs --scope jacks-projects-886b90d6 --project vercel-sandbox-default-project cs2-relay-test cmd_c32fb8ec949b42b594c6db69aeae`. It should finish with `Success! App '730' fully installed.`
-
-Retrieve the temporary join password through the authenticated Vercel CLI. Do not share the output in an issue, commit, or screenshot:
-
-```sh
-vercel sandbox read --scope jacks-projects-886b90d6 --project vercel-sandbox-default-project cs2-relay-test /mnt/cs2/server/game/csgo/cfg/relay_test.cfg
-```
+Ask the host for the join password and the `connect` command. You need Steam and Counter-Strike 2 (CS2), not the Vercel CLI, a VPN, or the Steam server login token. If you also host the test, [get the join command](#get-the-join-command) from your admin terminal.
 
 ## Join and report the result
 
-1. On another machine, sign in to Steam, update Counter-Strike 2, and open it.
-2. In **Settings → Game**, enable **Enable Developer Console**, then open the console with the backtick key.
-3. Enter `password "YOUR_JOIN_PASSWORD"`, using the value of the server's `sv_password` setting in the config above.
-4. Use the server's Steam ID and gameplay relay port `:0` in the join command: `connect "SERVER_STEAM_ID:0"`. Keep the square brackets if the server prints a bracketed ID. Do not use the Sandbox name or URL as the address.
-5. Report whether the map loaded and you could move or play a round. If it failed, send the exact connection error and the approximate time, without the password. If it worked, note the in-game ping and any stalls; a successful join does not by itself establish playability.
+1. Open the latest version of CS2 in Steam.
+2. In Settings → Game, set “Enable Developer Console” to “Yes”.
+3. Press the backtick key to open the console.
+4. Enter `password "YOUR_JOIN_PASSWORD"` with the join password from the host.
+5. Paste the host's `connect` command, including the brackets and `:0`. Do not use the Sandbox URL.
 
-When testing is done, stop the Sandbox with `vercel sandbox stop --scope jacks-projects-886b90d6 --project vercel-sandbox-default-project cs2-relay-test`. The Drive persists separately and may still incur storage charges. See [the feasibility notes](feasibility.md) for why the test uses Steam Datagram Relay.
+Enter the password even if Steam shows no lock icon. [CS2 issue #3993](https://github.com/ValveSoftware/csgo-osx-linux/issues/3993) describes servers that require a password but do not advertise it.
+
+If Dust II loads, play a round and report the ping and any stalls. If the join fails, report the exact error and time. Omit the password from logs and screenshots.
+
+## Get the join command
+
+Host only: use the Bash or Zsh terminal from the [Quick Start](quick-start.md#1-prepare-the-sandbox). If the Sandbox stopped, [start CS2](quick-start.md#start-cs2) first. This block asks the running game for its map, version, and Steam ID without restarting it.
+
+```bash
+vercel sandbox exec "${scope[@]}" --stdin cs2-relay-test -- python3 - <<'PY'
+import socket
+import struct
+
+# Ask the server on its local UDP port. Some servers request a second packet.
+header = b'\xff' * 4
+query = header + b'TSource Engine Query\0'
+try:
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+        sock.settimeout(4)
+        sock.connect(('127.0.0.1', 27015))
+        sock.send(query)
+        reply = sock.recv(4096)
+        if reply.startswith(header + b'A'):
+            sock.send(query + reply[5:9])
+            reply = sock.recv(4096)
+except (ConnectionRefusedError, socket.timeout):
+    raise SystemExit('No CS2 reply. Wait for ss_active or inspect the server logs.')
+
+if not reply.startswith(header + b'I'):
+    raise SystemExit('No server information. Inspect the launch logs.')
+_, map_name, _, _, fields = reply[6:].split(b'\0', 4)
+version, extra = fields[9:].split(b'\0', 1)
+print('Map:', map_name.decode(), 'Version:', version.decode())
+
+# The optional port comes before the Steam ID in the server reply.
+if not extra or not extra[0] & 0x10:
+    raise SystemExit('No Steam ID yet. Wait for Steam login.')
+offset = 3 if extra[0] & 0x80 else 1
+steam_id, = struct.unpack_from('<Q', extra, offset)
+if (steam_id >> 52) & 15 != 3:
+    raise SystemExit('Not a registered game server. Check the Steam login token.')
+print(f'connect "[G:{steam_id >> 56}:{steam_id & 0xffffffff}]:0"')
+PY
+```
+
+Read the join password (`sv_password`) in private. Share only the password and the `connect` line with the player.
+
+```bash
+vercel sandbox read "${scope[@]}" cs2-relay-test /mnt/cs2/server/game/csgo/cfg/relay_test.cfg
+```
+
+A local reply does not prove a remote join works. After the test, [stop the Sandbox](quick-start.md#3-manage-the-test-window).

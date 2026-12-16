@@ -1,24 +1,30 @@
 # Quick Start: run CS2 on stock Vercel Sandbox
 
-The server runs inside Sandbox. Install Steam and Counter-Strike 2 only on the machine that will join. Use a Vercel account with access to a paid Pro or Enterprise project and a Steam account eligible to create a [Game Server Login Token](https://steamcommunity.com/dev/managegameservers) for app `730` (Counter-Strike 2).
+Run these commands in one Bash or Zsh terminal with the Vercel CLI. The Sandbox runs the Counter-Strike 2 (CS2) server. If you only want to play, use the [Windows join instructions](join-test.md).
 
-**Use a game-server token for remote joins.** An anonymous server can start a map, authenticate with Steam, and reach Valve's relays while still reporting that connections are restricted to LAN. Those startup checks do not prove a remote player can join. Keep the token in a private local file; never commit it, paste it into chat, put it in a Vercel CLI argument, or publish raw logs that might contain it.
+Use a paid Pro or Enterprise project. Create a [Steam Game Server Login Token](https://steamcommunity.com/dev/managegameservers) for CS2 (app `730`). Save it on one line in a private file outside the repo. Do not share the token, commit it, pass it as a Vercel CLI argument, or publish raw logs. Players need only the separate join password and the server address.
 
 ## 1. Prepare the Sandbox
 
-Choose your Vercel team and project, then run these commands with the Vercel CLI:
+Replace `YOUR_TEAM` and `YOUR_PROJECT` with your Vercel team and project. Keep this selection (`scope`) for all the commands below.
 
 ```bash
 scope=(--scope YOUR_TEAM --project YOUR_PROJECT)
+vercel sandbox list --all "${scope[@]}" --name-prefix cs2-relay-test
+```
+
+If the server is running, [get the join command](join-test.md#get-the-join-command) without restarting it. If the installed Sandbox stopped, [start CS2](#start-cs2) without another download. For a first install, create the Drive and Sandbox:
+
+```bash
 vercel drives get-or-create "${scope[@]}" cs2-steam --region iad1 --max-size 100GiB
 vercel sandbox create "${scope[@]}" --name cs2-relay-test --region iad1 \
   --vcpus 2 --timeout 4h --mount cs2-steam:/mnt/cs2
 ```
 
-Install the game entirely inside Sandbox. The first install is about 71 GB on disk. Wait for `Success! App '730' fully installed.`
+The first install uses about 71 GB on the Drive. SteamCMD downloads the files anonymously. The server uses your token in step 2 because anonymous servers report a local network restriction.
 
 ```bash
-vercel sandbox exec "${scope[@]}" --detach cs2-relay-test -- bash -c '
+installer=$(vercel sandbox exec "${scope[@]}" --detach cs2-relay-test -- bash -c '
   set -euo pipefail
   sudo apt-get -qq update
   sudo env DEBIAN_FRONTEND=noninteractive apt-get -qq -y install lib32gcc-s1 lib32stdc++6
@@ -29,17 +35,63 @@ vercel sandbox exec "${scope[@]}" --detach cs2-relay-test -- bash -c '
   ./steamcmd.sh +force_install_dir /mnt/cs2/server +login anonymous +app_update 730 +quit
   test -x /mnt/cs2/server/game/cs2.sh
   mkdir -p "$HOME/.steam/sdk64"
-  ln -s "$HOME/steamcmd/linux64/steamclient.so" "$HOME/.steam/sdk64/steamclient.so"
-'
+  if [[ ! -e "$HOME/.steam/sdk64/steamclient.so" ]]; then
+    ln -s "$HOME/steamcmd/linux64/steamclient.so" "$HOME/.steam/sdk64/steamclient.so"
+  fi
+  test -r "$HOME/.steam/sdk64/steamclient.so"
+')
+printf 'Installer ID: %s\n' "$installer"
+vercel sandbox commands logs "${scope[@]}" cs2-relay-test "$installer"
+vercel sandbox commands get "${scope[@]}" cs2-relay-test "$installer"
 ```
 
-The detached install returns a command ID. Pass it to `vercel sandbox commands logs "${scope[@]}" cs2-relay-test INSTALL_COMMAND_ID` to watch the install. Anonymous SteamCMD **download** is separate from the authenticated **game-server** login.
+Wait for `Success! App '730' fully installed.` and `exited (0)`. If the log stream disconnects, repeat the last two commands, not the installation.
 
 ## 2. Configure and start CS2
 
-In the Sandbox, apply [5Stack's relay settings](https://docs.5stack.gg/servers/steam-relay) to `/mnt/cs2/server/game/csgo/gameinfo_branchspecific.gi`. Keep Valve's other entries.
+Run this block after installation or a SteamCMD update. It applies [5Stack's two Steam relay settings](https://docs.5stack.gg/servers/steam-relay) without replacing Valve's other entries.
 
-In the Bash or Zsh session from step 1, set `token_file` to your private, single-line Steam token file. If CS2 is running, this block restarts it and disconnects players.
+```bash
+vercel sandbox exec "${scope[@]}" --workdir /mnt/cs2/server/game/csgo \
+  --stdin cs2-relay-test -- python3 - <<'PY'
+import re
+from pathlib import Path
+
+info = Path('gameinfo_branchspecific.gi')
+original = text = info.read_text()
+# A stock installation has ConVars but can omit NetworkSystem.
+if 'NetworkSystem' not in text:
+    head, end, tail = text.rpartition('}')
+    if not end or tail.strip():
+        raise SystemExit('Unexpected GameInfo layout. No changes made.')
+    text = head + '\tNetworkSystem\n\t{\n\t}\n' + end + tail
+
+for block, key, value in [
+    ('ConVars', 'net_p2p_listen_dedicated', '1'),
+    ('NetworkSystem', 'CreateListenSocketP2P', '2'),
+]:
+    sections = list(re.finditer(rf'(?m)^[ \t]*"?{block}"?\s*\{{([^{{}}]*)\}}', text))
+    if len(sections) != 1:
+        raise SystemExit(f'Unexpected {block} layout. No changes made.')
+    section = sections[0]
+    if key in text:
+        if not re.search(rf'(?m)^\s*"?{key}"?\s+"?{value}"?\s*$', section[1]):
+            raise SystemExit(f'Conflicting {key}. No changes made.')
+        continue
+    pos = section.start(1)
+    text = text[:pos] + f'\n\t\t"{key}" "{value}"' + text[pos:]
+
+if text != original:
+    info.write_text(text)
+print('Relay settings ready.')
+PY
+```
+
+Wait for `Relay settings ready.` before the first start.
+
+### Start CS2
+
+Set `token_file` to the path of your private Steam token file. This command resumes a stopped Sandbox. If CS2 is running, this block restarts it and disconnects players.
 
 ```bash
 token_file=/path/to/private-token-file
@@ -84,7 +136,24 @@ launcher=$(vercel sandbox exec "${scope[@]}" --detach --stdin cs2-relay-test -- 
 ')
 LC_ALL=C awk 'NR == 1 { sub(/\r$/, ""); print }' "$token_file" |
   vercel sandbox commands write "${scope[@]}" cs2-relay-test "$launcher"
+printf 'Server command ID: %s\n' "$launcher"
 vercel sandbox commands logs "${scope[@]}" cs2-relay-test "$launcher"
 ```
 
-Wait for the map to load, Steam to authenticate the server, and the relay to report `avail=OK`. Use the server's Steam ID (`ServerSteamID`) to [test a join from another machine](join-test.md). Stop the Sandbox after the test. The Drive keeps the game files.
+Wait for Steam authentication (`AuthStatus ... OK`), the relay (`avail=OK`), and the map (`ss_active`). Press Ctrl+C to leave the log stream without stopping CS2. [Get the join command](join-test.md#get-the-join-command) for the Windows player.
+
+## 3. Manage the test window
+
+The four-hour timer starts when the Sandbox starts, not when the game loads. Closing the laptop does not stop the download or server. To add an hour before the session expires:
+
+```bash
+vercel sandbox extend "${scope[@]}" cs2-relay-test 1h
+```
+
+To stop the server after the test:
+
+```bash
+vercel sandbox stop "${scope[@]}" cs2-relay-test
+```
+
+The Drive keeps the game files and join password. [Storage charges](https://vercel.com/docs/drives/pricing) continue while the Sandbox is stopped. A session restart does not restore a match.
